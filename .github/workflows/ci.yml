@@ -1,0 +1,66 @@
+name: CI
+
+# Tests, lint and vulnerability check on pushes and pull requests; a version tag (e.g. 0.12.0)
+# also publishes a GitHub release with the binaries, completions and SHA256SUMS.
+
+on:
+  push:
+    branches: [main]
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.0.0
+        with:
+          # the latest Go release, with the standard library's security fixes, as the cmp image
+          # builds kplan; go.mod states the minimum
+          go-version: stable
+      - run: make all race
+
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.0.0
+        with:
+          # the latest Go release, with the standard library's security fixes, as the cmp image
+          # builds kplan; go.mod states the minimum
+          go-version: stable
+      - name: Lint and vulnerability check
+        run: make lint vuln
+
+  release:
+    needs: [test, checks]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0 # git describe for the version
+      - uses: actions/setup-go@v7.0.0
+        with:
+          # the latest Go release, with the standard library's security fixes, as the cmp image
+          # builds kplan; go.mod states the minimum
+          go-version: stable
+      - name: Build release files (all targets, completions, SHA256SUMS)
+        run: make release
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: kplan-${{ github.sha }}
+          path: dist/
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes dist/kplan_* dist/SHA256SUMS dist/completions/*
