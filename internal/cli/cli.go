@@ -32,9 +32,12 @@ type handlers struct {
 	pkgTest  func(context.Context, kplan.RunOptions) error
 	prepare  func(context.Context, kplan.PrepareOptions) error
 	push     func(context.Context, kplan.PushOptions) error
-	check    func(context.Context, versions.Options) error
-	update   func(context.Context, versions.Options) error
-	clean    func(limits workspace.Limits, dry bool) (workspace.CleanResult, error)
+	// platformBuild and platformList are kplan platform build and list
+	platformBuild func(kplan.PlatformBuildOptions) error
+	platformList  func(kplan.PlatformListOptions) error
+	check         func(context.Context, versions.Options) error
+	update        func(context.Context, versions.Options) error
+	clean         func(limits workspace.Limits, dry bool) (workspace.CleanResult, error)
 	// autoClean runs after the commands that use the cache; nil: none
 	autoClean func() (workspace.CleanResult, bool, error)
 }
@@ -53,7 +56,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, version s
 		// Error:, warning: and note: stand out on a terminal
 		stderr = diag.ColorMessages(stderr)
 	}
-	return run(ctx, args, stdout, stderr, version, handlers{resolve: kplan.Resolve, render: kplan.Render, run: kplan.Run, describe: kplan.Describe, pkgTest: kplan.PackageTest, prepare: kplan.Prepare, push: kplan.Push, check: versions.Check, update: versions.Update, clean: workspace.Clean, autoClean: workspace.AutoClean})
+	return run(ctx, args, stdout, stderr, version, handlers{resolve: kplan.Resolve, render: kplan.Render, run: kplan.Run, describe: kplan.Describe, pkgTest: kplan.PackageTest, prepare: kplan.Prepare, push: kplan.Push, platformBuild: kplan.PlatformBuild, platformList: kplan.PlatformList, check: versions.Check, update: versions.Update, clean: workspace.Clean, autoClean: workspace.AutoClean})
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, version string, h handlers) int {
@@ -65,7 +68,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, version s
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(resolveCommand(stderr, version, h), renderCommand(stdout, stderr, version, h), runCommand(stdout, stderr, version, h), describeCommand(stdout, stderr, version, h), packageTestCommand(stdout, stderr, version, h), prepareCommand(stderr, version, h), pushCommand(stdout, stderr, h), versionsCommand(stdout, stderr, h), cacheCommand(stdout, h))
+	root.AddCommand(resolveCommand(stderr, version, h), renderCommand(stdout, stderr, version, h), runCommand(stdout, stderr, version, h), describeCommand(stdout, stderr, version, h), packageTestCommand(stdout, stderr, version, h), prepareCommand(stderr, version, h), pushCommand(stdout, stderr, h), platformCommand(stdout, h), versionsCommand(stdout, stderr, h), cacheCommand(stdout, h))
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
@@ -406,6 +409,47 @@ func pushCommand(stdout, stderr io.Writer, h handlers) *cobra.Command {
 	}
 	cmd.Flags().BoolVarP(&o.verbose, "verbose", "v", false, "print progress messages to stderr")
 	cmd.Flags().BoolVarP(&o.debug, "debug", "d", false, "print debug messages to stderr")
+	return cmd
+}
+
+func platformCommand(stdout io.Writer, h handlers) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "platform",
+		Short: "Build platforms from layered directories",
+		Long: "A platform is a directory whose kplan.yaml (kind KPlanPlatform) has a version; the directories\n" +
+			"above it with a kplan.yaml of that kind and no version are its bases. Building merges them, top\n" +
+			"down: their *.k files and subdirectories (shared code), a lower layer replacing an upper one's\n" +
+			"files, and their kplan.yaml, a lower layer replacing an upper one's values (spec.toolchains as a\n" +
+			"whole). A platform is published as <base>/platforms/<name>: name is set in its kplan.yaml, else\n" +
+			"its directory's name. Run and describe merge a platform from a path source themselves.",
+	}
+	build := &cobra.Command{
+		Use:   "build DIR OUT",
+		Short: "Merge the platform in DIR with its bases into OUT, ready to push",
+		Long: "Merge the platform in DIR with its bases into OUT, which must not exist or be empty: the merged\n" +
+			"kplan.yaml (checked as a platform), a kcl.mod of the module platform at the platform's version,\n" +
+			"and the files of the layers. Hidden directories, apps/, build/, docs/ and directories with a file\n" +
+			"DO_NOT_PUBLISH are left out, and so are, in the bases, the directories of other platforms.",
+		Args: cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return h.platformBuild(kplan.PlatformBuildOptions{Dir: args[0], Out: args[1], Stdout: stdout})
+		},
+	}
+	list := &cobra.Command{
+		Use:   "list [DIR]",
+		Short: "List the platforms in DIR (default: the current directory) and below",
+		Long: "Print the platforms in DIR and below, one per line: name, version and directory. Fails if a\n" +
+			"name is no valid path component of a registry, or two platforms have the same name.",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			dir := "."
+			if len(args) == 1 {
+				dir = args[0]
+			}
+			return h.platformList(kplan.PlatformListOptions{Dir: dir, Stdout: stdout})
+		},
+	}
+	cmd.AddCommand(build, list)
 	return cmd
 }
 

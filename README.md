@@ -32,6 +32,8 @@ kplan prepare SPEC [--lock FILE] [--crs DIR] [--platform DIR] [--check] [-v] [-d
 kplan versions check [COMPONENT...] [-C DIR]... [--oci BASE] [--offline] [--rev] [--provenance] [-v] [-d]
 kplan versions update [COMPONENT...] [-C DIR]... [--oci BASE] [--offline] [--rev] [--dry-run] [--provenance] [-v] [-d]
 kplan push DIR REPOSITORY [-v] [-d]
+kplan platform build DIR OUT
+kplan platform list [DIR]
 kplan cache clean [--days N | --all] [--dry-run]
 kplan --version
 ```
@@ -183,6 +185,43 @@ spec:
 
 A platform of `apiVersion: kplan.io/v1alpha1` (`spec.schema`, `spec.engine`, `spec.handlers`)
 is one toolchain: the platform module itself.
+
+### Platforms from layered directories
+
+One repository can hold several platforms, e.g. one per cluster, sharing what they have in
+common ([design](https://github.com/kplan-k8s/engine/blob/main/docs/concepts/platform-layers.md)):
+
+```
+kplan.yaml          base: kind KPlanPlatform, no version; e.g. the toolchains of all platforms
+settings.k          shared settings and code (*.k files, subdirectories)
+prod/kplan.yaml     platform prod: a version; inherits the rest
+lab/kplan.yaml      platform lab: a version and toolchains of its own, e.g. an older engine
+lab/settings.k      replaces the base's settings.k
+```
+
+- **A platform** is a directory whose `kplan.yaml` (kind `KPlanPlatform`) has a `version`. The
+  directories above it with a `kplan.yaml` of that kind and no version are its **bases**; a
+  platform has no platforms or bases below it.
+- **Its name** is `name` in its `kplan.yaml`, else its directory's; it is published as
+  `<base>/platforms/<name>`. A name is a path component of a registry: lowercase letters and
+  digits, separated by `.`, `_` or `-`.
+- **Merging,** top down: the `*.k` files and the subdirectories of each layer (not hidden ones,
+  `apps/`, `build/`, `docs/`, those with a file `DO_NOT_PUBLISH`, nor, in a base, the directories of other
+  platforms), a lower layer's file replacing an upper one's; the values of their `kplan.yaml`, a
+  lower layer's replacing an upper one's, each value of `spec` as a whole (`toolchains` is one
+  list). `apiVersion` and `kind` are the same in every layer; `version` and `name` are the
+  platform's own.
+- **`kplan platform build DIR OUT`** writes the merged platform, ready for `kplan push`: the merged
+  `kplan.yaml` in today's flat format (checked as a platform), a `kcl.mod` of the module `platform`
+  at the platform's version and the layers' files. Any kplan renders a published one.
+- **`kplan platform list [DIR]`** prints the platforms below DIR, `name version directory`, and
+  fails for an invalid or duplicate name.
+- **Path sources** (`run`, `describe`, test instances, `--platform`, `KPLAN_LOCAL`) naming a
+  platform with bases are merged the same way into the workspace; the bases must be in the
+  repository. `KPLAN_LOCAL=auto:` finds a platform by its name (`…/platforms/<name>`) and by its
+  module's.
+- **Applications** import the settings as `import platform` (`platform.settings`): KCL reads every
+  `.k` file of the settings directory as one package, whatever the files are named.
 
 ### Describe
 

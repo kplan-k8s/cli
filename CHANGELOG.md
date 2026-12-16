@@ -2,6 +2,17 @@
 
 Decisions about kplan-cli, with their reasons; newest first. Versions are the release tags.
 
+## 2026-12-16
+
+- Platforms from layered directories (engine `docs/concepts/platform-layers.md`): `kplan platform
+  build` merges a platform with the bases above it into one directory, `kplan platform list`
+  lists a repository's platforms and checks their names. Merging happens when a platform is
+  built, not when an application is rendered: a published platform is flat, as before, so every
+  kplan and plugin version renders it, and the application spec and lock file are unchanged. Path
+  sources merge too, so that test instances and `KPLAN_LOCAL` render what will be published.
+  `toolchains` is replaced as a whole: merging list elements would need a key, and neither the
+  position nor the engine version stays stable across an engine upgrade.
+
 ## 2026-12-13
 
 - 0.12.2: a package's `category` may have several path elements (`user-apps/media`), e.g. to

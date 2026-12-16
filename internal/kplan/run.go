@@ -15,6 +15,7 @@ import (
 
 	"github.com/kplan-k8s/cli/internal/diag"
 	"github.com/kplan-k8s/cli/internal/fsutil"
+	"github.com/kplan-k8s/cli/internal/layers"
 	"github.com/kplan-k8s/cli/internal/lock"
 	"github.com/kplan-k8s/cli/internal/runner"
 	"github.com/kplan-k8s/cli/internal/spec"
@@ -245,7 +246,9 @@ func localOverrides(app *spec.KPlan, opts RunOptions, notes *runNotes) (map[stri
 			return nil, err
 		}
 		manifest := filepath.Join(abs, spec.ManifestFile)
-		if _, err := spec.LoadPlatform(manifest, diag.New(io.Discard, false, false)); err != nil {
+		if p, err := layers.Find(abs); err == nil && p.Layered() {
+			// its merged kplan.yaml is checked when it is built into the workspace
+		} else if _, err := spec.LoadPlatform(manifest, diag.New(io.Discard, false, false)); err != nil {
 			return nil, fmt.Errorf("%s: %w", flag, err)
 		}
 		version, err := spec.ManifestVersion(manifest)
@@ -362,14 +365,27 @@ func requestKey(app *spec.KPlan, specDir string, local map[string]string, custom
 	}{{spec.ModulePackages, app.Package}, {spec.ModulePlatform, app.Platform}} {
 		fmt.Fprintf(h, "%s %+v\n", m.name, m.src)
 		if m.src.Type == spec.Path {
-			data, err := os.ReadFile(filepath.Join(localDir(local, specDir, m.name, m.src), spec.ManifestFile))
-			if err != nil {
-				data = []byte(err.Error())
+			for _, f := range manifestsOf(localDir(local, specDir, m.name, m.src)) {
+				data, err := os.ReadFile(f)
+				if err != nil {
+					data = []byte(err.Error())
+				}
+				h.Write(data)
 			}
-			h.Write(data)
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// manifestsOf returns the kplan.yaml files a module in dir is resolved from: those of a
+// platform's layers (see layers.Find), else dir's own.
+func manifestsOf(dir string) []string {
+	if layers.IsLeaf(dir) {
+		if p, err := layers.Find(dir); err == nil {
+			return p.Manifests()
+		}
+	}
+	return []string{filepath.Join(dir, spec.ManifestFile)}
 }
 
 // The files of a run's state directory: the modules it resolved, as a lock, the

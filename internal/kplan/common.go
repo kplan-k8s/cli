@@ -16,6 +16,7 @@ import (
 
 	"github.com/kplan-k8s/cli/internal/diag"
 	"github.com/kplan-k8s/cli/internal/fsutil"
+	"github.com/kplan-k8s/cli/internal/layers"
 	"github.com/kplan-k8s/cli/internal/lock"
 	"github.com/kplan-k8s/cli/internal/runner"
 	"github.com/kplan-k8s/cli/internal/source"
@@ -446,6 +447,12 @@ func (m *modules) copyLocal(name string, src spec.Source) error {
 		dir, ok = src.URL, true
 	}
 	if ok {
+		if built, err := m.buildLayered(name, dir, dir, ""); err != nil {
+			return err
+		} else if built {
+			m.entries[name] = lock.Entry{Name: name, Source: src}
+			return nil
+		}
 		if err := m.fetcher.CopyDir(name, dir, dir, dir); err != nil {
 			return err
 		}
@@ -466,11 +473,44 @@ func (m *modules) copyLocal(name string, src spec.Source) error {
 	if !inside(m.repo, dir) {
 		return fmt.Errorf("module '%s': path source %q leaves the repository %s", name, src.URL, m.repo)
 	}
-	if err := m.fetcher.CopyDir(name, src.URL, dir, m.repo); err != nil {
+	if built, err := m.buildLayered(name, src.URL, dir, m.repo); err != nil {
 		return err
+	} else if !built {
+		if err := m.fetcher.CopyDir(name, src.URL, dir, m.repo); err != nil {
+			return err
+		}
 	}
 	m.entries[name] = lock.Entry{Name: name, Source: src}
 	return nil
+}
+
+// buildLayered merges the platform in dir with its bases into the workspace, as kplan
+// platform build does, if module name is the platform and dir a platform with bases; it
+// says whether it did. A platform without bases is copied as it is. url is the source as
+// written; confine ("": none) the directory the bases must be in, the repository.
+func (m *modules) buildLayered(name, url, dir, confine string) (bool, error) {
+	if name != spec.ModulePlatform || !layers.IsLeaf(dir) {
+		return false, nil
+	}
+	p, err := layers.Find(dir)
+	if err != nil {
+		return false, fmt.Errorf("module '%s': path source %q: %w", name, url, err)
+	}
+	if !p.Layered() {
+		return false, nil
+	}
+	if confine != "" && !inside(confine, p.Layers[0]) {
+		return false, fmt.Errorf("module '%s': path source %q: its base %s is outside the repository %s", name, url, p.Layers[0], confine)
+	}
+	out := filepath.Join(m.fetcher.Root, name)
+	if err := os.RemoveAll(out); err != nil {
+		return false, fmt.Errorf("module '%s': %w", name, err)
+	}
+	m.log.Debugf("Build: platform %s from %s", p.Name, strings.Join(p.Layers, ", "))
+	if err := p.Build(out); err != nil {
+		return false, fmt.Errorf("module '%s': path source %q: %w", name, url, err)
+	}
+	return true, nil
 }
 
 // copyInWorkspace copies a path source inside a module fetched before; src.URL

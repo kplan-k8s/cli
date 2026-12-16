@@ -181,7 +181,7 @@ func scanManifest(p string) ([]Module, []Ref, Kind, error) {
 	if k, ok := manifestKinds[kind]; ok {
 		if v := scalar(get(root, "version")); v != "" {
 			m := newModule(k, p, v)
-			if n := scalar(get(root, "name")); k == Package && n != "" {
+			if n := scalar(get(root, "name")); (k == Package || k == Platform) && n != "" {
 				m.Name = n
 			}
 			if k == Package {

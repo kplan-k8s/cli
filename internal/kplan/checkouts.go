@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kplan-k8s/cli/internal/layers"
 	"github.com/kplan-k8s/cli/internal/spec"
 )
 
@@ -239,8 +240,17 @@ func locate(root string) (*located, error) {
 		case spec.KindEngine:
 			l.engines = append(l.engines, dir)
 		case spec.KindPlatform:
-			name := moduleName(dir)
-			l.platforms[name] = append(l.platforms[name], dir)
+			// A base of platforms (no version) is none itself. A platform is found by its
+			// name (platforms/<name>) and by its module's (…/platform before layers).
+			if layers.IsLeaf(dir) {
+				names := []string{moduleName(dir)}
+				if p, err := layers.Find(dir); err == nil && p.Name != names[0] {
+					names = append(names, p.Name)
+				}
+				for _, name := range names {
+					l.platforms[name] = append(l.platforms[name], dir)
+				}
+			}
 		case spec.KindHandler:
 			name := moduleName(dir)
 			l.handlers[name] = append(l.handlers[name], dir)
@@ -439,9 +449,9 @@ func (c *Checkouts) fingerprint(w io.Writer) {
 		if dir == "" {
 			continue
 		}
-		for _, f := range []string{spec.ManifestFile, "kcl.mod"} {
-			data, _ := os.ReadFile(filepath.Join(dir, f))
-			fmt.Fprintf(w, "%s\n%s\n", filepath.Join(dir, f), data)
+		for _, f := range append(manifestsOf(dir), filepath.Join(dir, "kcl.mod")) {
+			data, _ := os.ReadFile(f)
+			fmt.Fprintf(w, "%s\n%s\n", f, data)
 		}
 	}
 }
