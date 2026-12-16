@@ -31,6 +31,7 @@ kplan package-test PATH [--spec kplan.yaml] [--lock FILE] [--packages LIB] [--pa
 kplan prepare SPEC [--lock FILE] [--crs DIR] [--platform DIR] [--check] [-v] [-d]
 kplan versions check [COMPONENT...] [-C DIR]... [--oci BASE] [--offline] [--rev] [--provenance] [-v] [-d]
 kplan versions update [COMPONENT...] [-C DIR]... [--oci BASE] [--offline] [--rev] [--dry-run] [--provenance] [-v] [-d]
+kplan versions list DIR|URL [--oci BASE] [--latest] [-v] [-d]
 kplan push DIR REPOSITORY [-v] [-d]
 kplan platform build DIR OUT
 kplan platform list [DIR]
@@ -299,6 +300,18 @@ references in sync:
 | handlers | platform manifests | `spec.handlers.<name>`, `spec.toolchains[].handlers.<name>` |
 | platform | application specs | `spec.platform` |
 | package | application specs | `spec.package` |
+
+`versions list` prints the versions published in a registry, newest first (`--latest`: only the
+newest), of one package or platform directory, or of any OCI repository:
+
+```sh
+kplan versions list ghcr.io/kplan-k8s/platforms/reference    # a repository's URL
+kplan versions list reference --oci ghcr.io/kplan-k8s         # a platform: <oci>/platforms/<name>
+kplan versions list user-apps/media/navidrome                 # a package: $CUSTOM_OCI/packages/<category>/<name>
+```
+
+Tags that are no release version (`latest`, `1.2.0-rc.1`) are left out. Registries list the
+versions of a repository, not which repositories there are, so the artifact is always named.
 
 `versions check` reports
 - if a module has unpublished changes (pending push, tags not current).

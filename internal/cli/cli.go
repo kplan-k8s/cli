@@ -38,6 +38,7 @@ type handlers struct {
 	platformAff   func(kplan.PlatformAffectedOptions) error
 	check         func(context.Context, versions.Options) error
 	update        func(context.Context, versions.Options) error
+	list          func(context.Context, versions.ListOptions) error
 	clean         func(limits workspace.Limits, dry bool) (workspace.CleanResult, error)
 	// autoClean runs after the commands that use the cache; nil: none
 	autoClean func() (workspace.CleanResult, bool, error)
@@ -57,7 +58,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, version s
 		// Error:, warning: and note: stand out on a terminal
 		stderr = diag.ColorMessages(stderr)
 	}
-	return run(ctx, args, stdout, stderr, version, handlers{resolve: kplan.Resolve, render: kplan.Render, run: kplan.Run, describe: kplan.Describe, pkgTest: kplan.PackageTest, prepare: kplan.Prepare, push: kplan.Push, platformBuild: kplan.PlatformBuild, platformList: kplan.PlatformList, platformAff: kplan.PlatformAffected, check: versions.Check, update: versions.Update, clean: workspace.Clean, autoClean: workspace.AutoClean})
+	return run(ctx, args, stdout, stderr, version, handlers{resolve: kplan.Resolve, render: kplan.Render, run: kplan.Run, describe: kplan.Describe, pkgTest: kplan.PackageTest, prepare: kplan.Prepare, push: kplan.Push, platformBuild: kplan.PlatformBuild, platformList: kplan.PlatformList, platformAff: kplan.PlatformAffected, check: versions.Check, update: versions.Update, list: versions.List, clean: workspace.Clean, autoClean: workspace.AutoClean})
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, version string, h handlers) int {
@@ -581,7 +582,27 @@ func versionsCommand(stdout, stderr io.Writer, h handlers) *cobra.Command {
 		c.Flags().BoolVar(&provenance, "provenance", false, "print where each version comes from to stderr")
 		c.Flags().BoolVarP(&debug, "debug", "d", false, "print debug messages to stderr")
 	}
-	cmd.AddCommand(check, update)
+	var latest, listVerbose, listDebug bool
+	listOCI := os.Getenv("CUSTOM_OCI")
+	list := &cobra.Command{
+		Use:   "list DIR|URL",
+		Short: "List the versions published of a package, a platform or any OCI repository",
+		Long: "Print the versions published in an OCI registry, newest first: of the package or platform in DIR,\n" +
+			"published below --oci (default: $CUSTOM_OCI) as <oci>/packages/<category>/<name> or\n" +
+			"<oci>/platforms/<name>, or of the repository at URL (registry/repository, e.g.\n" +
+			"ghcr.io/kplan-k8s/platforms/reference). Tags that are no release version are left out.\n" +
+			"Credentials as for fetching: from the Docker config file.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return h.list(cmd.Context(), versions.ListOptions{Target: args[0], CustomOCI: listOCI, Latest: latest,
+				Log: diag.New(stderr, listVerbose, listDebug), Stdout: stdout})
+		},
+	}
+	list.Flags().BoolVar(&latest, "latest", false, "print only the newest version")
+	list.Flags().StringVar(&listOCI, "oci", listOCI, "OCI base a package or platform directory is published below (default: $CUSTOM_OCI)")
+	list.Flags().BoolVarP(&listVerbose, "verbose", "v", false, "print the repository to stderr")
+	list.Flags().BoolVarP(&listDebug, "debug", "d", false, "print debug messages to stderr")
+	cmd.AddCommand(check, update, list)
 	return cmd
 }
 

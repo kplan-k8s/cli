@@ -4,6 +4,11 @@ Decisions about kplan-cli, with their reasons; newest first. Versions are the re
 
 ## 2026-12-16
 
+- `kplan versions list DIR|URL` prints the versions published of a package or platform directory
+  (below `--oci`/`CUSTOM_OCI`, as `packages/<category>/<name>` and `platforms/<name>`) or of an OCI
+  repository. One artifact per call: registries list a repository's tags, but most have no
+  portable way to list the repositories below a base (ghcr.io has no catalog).
+
 - Platforms from layered directories (engine `docs/concepts/platform-layers.md`): `kplan platform
   build` merges a platform with the bases above it into one directory, `kplan platform list`
   lists a repository's platforms and checks their names, `kplan platform affected` lists those a
