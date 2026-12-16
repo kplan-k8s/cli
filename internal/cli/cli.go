@@ -35,6 +35,7 @@ type handlers struct {
 	// platformBuild and platformList are kplan platform build and list
 	platformBuild func(kplan.PlatformBuildOptions) error
 	platformList  func(kplan.PlatformListOptions) error
+	platformAff   func(kplan.PlatformAffectedOptions) error
 	check         func(context.Context, versions.Options) error
 	update        func(context.Context, versions.Options) error
 	clean         func(limits workspace.Limits, dry bool) (workspace.CleanResult, error)
@@ -56,7 +57,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, version s
 		// Error:, warning: and note: stand out on a terminal
 		stderr = diag.ColorMessages(stderr)
 	}
-	return run(ctx, args, stdout, stderr, version, handlers{resolve: kplan.Resolve, render: kplan.Render, run: kplan.Run, describe: kplan.Describe, pkgTest: kplan.PackageTest, prepare: kplan.Prepare, push: kplan.Push, platformBuild: kplan.PlatformBuild, platformList: kplan.PlatformList, check: versions.Check, update: versions.Update, clean: workspace.Clean, autoClean: workspace.AutoClean})
+	return run(ctx, args, stdout, stderr, version, handlers{resolve: kplan.Resolve, render: kplan.Render, run: kplan.Run, describe: kplan.Describe, pkgTest: kplan.PackageTest, prepare: kplan.Prepare, push: kplan.Push, platformBuild: kplan.PlatformBuild, platformList: kplan.PlatformList, platformAff: kplan.PlatformAffected, check: versions.Check, update: versions.Update, clean: workspace.Clean, autoClean: workspace.AutoClean})
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, version string, h handlers) int {
@@ -68,7 +69,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, version s
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(resolveCommand(stderr, version, h), renderCommand(stdout, stderr, version, h), runCommand(stdout, stderr, version, h), describeCommand(stdout, stderr, version, h), packageTestCommand(stdout, stderr, version, h), prepareCommand(stderr, version, h), pushCommand(stdout, stderr, h), platformCommand(stdout, h), versionsCommand(stdout, stderr, h), cacheCommand(stdout, h))
+	root.AddCommand(resolveCommand(stderr, version, h), renderCommand(stdout, stderr, version, h), runCommand(stdout, stderr, version, h), describeCommand(stdout, stderr, version, h), packageTestCommand(stdout, stderr, version, h), prepareCommand(stderr, version, h), pushCommand(stdout, stderr, h), platformCommand(os.Stdin, stdout, h), versionsCommand(stdout, stderr, h), cacheCommand(stdout, h))
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
@@ -412,7 +413,7 @@ func pushCommand(stdout, stderr io.Writer, h handlers) *cobra.Command {
 	return cmd
 }
 
-func platformCommand(stdout io.Writer, h handlers) *cobra.Command {
+func platformCommand(stdin io.Reader, stdout io.Writer, h handlers) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "platform",
 		Short: "Build platforms from layered directories",
@@ -449,7 +450,28 @@ func platformCommand(stdout io.Writer, h handlers) *cobra.Command {
 			return h.platformList(kplan.PlatformListOptions{Dir: dir, Stdout: stdout})
 		},
 	}
-	cmd.AddCommand(build, list)
+	var dir string
+	affected := &cobra.Command{
+		Use:   "affected [FILE...]",
+		Short: "List the platforms that a change of the files changes",
+		Long: "Print the names of the platforms in DIR (--dir, default: the current directory) and below that a\n" +
+			"change of the files changes: a kplan.yaml of one of their layers, or a file their build takes. The\n" +
+			"files are relative to the current directory, read from standard input (one per line) if none is\n" +
+			"given, e.g. git diff --name-only main... | kplan platform affected. A deleted file counts by its path.",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			files := args
+			if len(files) == 0 {
+				data, err := io.ReadAll(stdin)
+				if err != nil {
+					return err
+				}
+				files = strings.Split(string(data), "\n")
+			}
+			return h.platformAff(kplan.PlatformAffectedOptions{Dir: dir, Files: files, Stdout: stdout})
+		},
+	}
+	affected.Flags().StringVarP(&dir, "dir", "C", ".", "directory to search for platforms")
+	cmd.AddCommand(build, list, affected)
 	return cmd
 }
 

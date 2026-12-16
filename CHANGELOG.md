@@ -6,7 +6,8 @@ Decisions about kplan-cli, with their reasons; newest first. Versions are the re
 
 - Platforms from layered directories (engine `docs/concepts/platform-layers.md`): `kplan platform
   build` merges a platform with the bases above it into one directory, `kplan platform list`
-  lists a repository's platforms and checks their names. Merging happens when a platform is
+  lists a repository's platforms and checks their names, `kplan platform affected` lists those a
+  change touches, through their bases too (for the Makefile's `changed` and `check-changed`). Merging happens when a platform is
   built, not when an application is rendered: a published platform is flat, as before, so every
   kplan and plugin version renders it, and the application spec and lock file are unchanged. Path
   sources merge too, so that test instances and `KPLAN_LOCAL` render what will be published.

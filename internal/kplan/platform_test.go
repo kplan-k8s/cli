@@ -147,3 +147,22 @@ func TestPlatformBuild(t *testing.T) {
 		t.Errorf("kcl.mod = %s", data)
 	}
 }
+
+func TestPlatformAffected(t *testing.T) {
+	repo := layeredRepo(t)
+	t.Chdir(repo)
+	for files, want := range map[string]string{
+		"settings.k":              "lab-eu\nprod\n",
+		"prod/extra.k\nREADME.md": "prod\n",
+		"lab/kplan.yaml":          "lab-eu\n",
+		"apps/kplan.yaml":         "",
+	} {
+		var out bytes.Buffer
+		if err := PlatformAffected(PlatformAffectedOptions{Files: strings.Split(files, "\n"), Stdout: &out}); err != nil {
+			t.Fatal(err)
+		}
+		if out.String() != want {
+			t.Errorf("%q: %q, want %q", files, out.String(), want)
+		}
+	}
+}

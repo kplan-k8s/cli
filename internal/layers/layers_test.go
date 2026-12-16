@@ -226,6 +226,16 @@ func TestBuild(t *testing.T) {
 	if err := p.Build(filepath.Join(root, "prod", "out")); err == nil {
 		t.Error("a build into a layer")
 	}
+	if err := p.Build(root); err == nil {
+		t.Error("a build into the topmost layer")
+	}
+	inBuild := filepath.Join(root, "build", "prod")
+	if err := p.Build(inBuild); err != nil {
+		t.Errorf("a build into build/ of a layer: %v", err)
+	}
+	if got := tree(t, inBuild); !slices.Equal(got, want) {
+		t.Errorf("files in build/ = %v, want %v", got, want)
+	}
 }
 
 func TestBuildRefuses(t *testing.T) {
@@ -261,6 +271,47 @@ func TestValidName(t *testing.T) {
 	for name, want := range map[string]bool{"prod": true, "eu-zurich": true, "a.b_c": true, "Lab": false, "-a": false, "a--b": false, "": false, "a/b": false} {
 		if ValidName(name) != want {
 			t.Errorf("ValidName(%q) = %v", name, !want)
+		}
+	}
+}
+
+func TestIncludes(t *testing.T) {
+	root := repo(t)
+	find := func(dir string) *Platform {
+		p, err := Find(filepath.Join(root, filepath.FromSlash(dir)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	prod, zurich := find("prod"), find("eu/zurich")
+	for file, want := range map[string][2]bool{ // prod, zurich
+		"kplan.yaml":        {true, true}, // the topmost base
+		"settings.k":        {true, true}, // shared settings
+		"common/lib.k":      {true, true}, // shared code
+		"common/gone.k":     {true, true}, // deleted: judged by its path
+		"newdir/x.k":        {true, true}, // a new, or deleted, directory of shared code
+		"README.md":         {false, false},
+		"docs/settings.md":  {false, false},
+		"apps/hello/main.k": {false, false},
+		"held/x.k":          {false, false},
+		"prod/settings.k":   {true, false},
+		"prod/common/lib.k": {true, false},
+		"lab/settings.k":    {false, false},
+		"eu/kplan.yaml":     {false, true},
+		"eu/shared.k":       {false, true},
+		"eu/zurich/x.k":     {false, true},
+		"elsewhere/../up.k": {true, true},
+		"../outside.k":      {false, false},
+	} {
+		for i, p := range []*Platform{prod, zurich} {
+			got, err := p.Includes(filepath.Join(root, filepath.FromSlash(file)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != want[i] {
+				t.Errorf("%s includes %s = %v", p.Name, file, got)
+			}
 		}
 	}
 }

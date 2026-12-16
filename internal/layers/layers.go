@@ -293,8 +293,15 @@ func (p *Platform) Build(out string) error {
 		return err
 	}
 	for _, dir := range p.Layers {
-		if absOut == dir || isWithin(absOut, dir) {
+		if absOut == dir || isWithin(dir, absOut) {
 			return fmt.Errorf("%s: the output would contain the layer %s", out, dir)
+		}
+		// Inside a layer, only below a directory the build leaves out, e.g. build/.
+		if rel, err := filepath.Rel(dir, absOut); err == nil && isWithin(absOut, dir) {
+			first, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
+			if !skipDir(dir, first) {
+				return fmt.Errorf("%s: inside the layer %s, the output would be merged into the platform; use e.g. build/", out, dir)
+			}
 		}
 	}
 	if entries, err := os.ReadDir(absOut); err == nil && len(entries) > 0 {
@@ -370,6 +377,46 @@ func (p *Platform) Build(out string) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(absOut, "kcl.mod.lock"), nil, 0o644)
+}
+
+// Includes says whether a change of file (absolute, or relative to the current directory)
+// changes the platform: its kplan.yaml or a layer's, or a file the build takes (see Build).
+// A file that no longer exists, e.g. deleted by the change, is judged by its path.
+func (p *Platform) Includes(file string) (bool, error) {
+	abs, err := filepath.Abs(file)
+	if err != nil {
+		return false, err
+	}
+	for _, layer := range p.Layers {
+		rel, err := filepath.Rel(layer, abs)
+		if err != nil || rel == "." || !filepath.IsLocal(rel) {
+			continue
+		}
+		first, _, nested := strings.Cut(filepath.ToSlash(rel), "/")
+		if !nested {
+			if first == spec.ManifestFile || strings.HasSuffix(first, ".k") {
+				return true, nil
+			}
+			continue
+		}
+		if skipDir(layer, first) {
+			continue
+		}
+		if layer == p.Dir {
+			return true, nil
+		}
+		sub := filepath.Join(layer, first)
+		if IsPlatform(sub) {
+			continue // another platform, or a base of others (or of this one: the next layer)
+		}
+		if below, err := hasPlatform(sub); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false, err
+		} else if below != "" {
+			continue
+		}
+		return true, nil
+	}
+	return false, nil
 }
 
 // isWithin says whether p is below dir.

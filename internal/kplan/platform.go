@@ -1,6 +1,7 @@
 package kplan
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -52,18 +53,52 @@ type PlatformListOptions struct {
 	Stdout io.Writer
 }
 
-// PlatformList prints the platforms in opts.Dir and below, one per line: name, version and
-// directory (relative to opts.Dir), sorted by directory. Hidden directories, apps/ and build/
-// are skipped. It fails for an invalid platform: a name that is no registry path component, a
-// name two platforms share, or a directory structure Find refuses.
-func PlatformList(opts PlatformListOptions) error {
-	root := opts.Dir
-	if root == "" {
-		root = "."
-	}
-	root, err := filepath.Abs(root) // layers.Find returns absolute directories
+// PlatformAffectedOptions are the options of PlatformAffected.
+type PlatformAffectedOptions struct {
+	Dir    string   // the directory to search for platforms, default "."
+	Files  []string // changed files, relative to the current directory
+	Stdout io.Writer
+}
+
+// PlatformAffected prints the names of the platforms in opts.Dir and below that a change of
+// opts.Files changes (see layers.Platform.Includes), one per line, sorted.
+func PlatformAffected(opts PlatformAffectedOptions) error {
+	found, err := findPlatforms(opts.Dir)
 	if err != nil {
 		return err
+	}
+	var names []string
+	for _, p := range found {
+		for _, f := range opts.Files {
+			if f = strings.TrimSpace(f); f == "" {
+				continue
+			}
+			ok, err := p.Includes(f)
+			if err != nil {
+				return err
+			}
+			if ok {
+				names = append(names, p.Name)
+				break
+			}
+		}
+	}
+	slices.Sort(names)
+	for _, n := range slices.Compact(names) {
+		fmt.Fprintln(opts.Stdout, n)
+	}
+	return nil
+}
+
+// findPlatforms returns the platforms in dir ("": ".") and below, sorted by directory.
+// Hidden directories, apps/ and build/ are skipped.
+func findPlatforms(dir string) ([]*layers.Platform, error) {
+	if dir == "" {
+		dir = "."
+	}
+	root, err := filepath.Abs(dir) // layers.Find returns absolute directories
+	if err != nil {
+		return nil, err
 	}
 	var found []*layers.Platform
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -86,6 +121,19 @@ func PlatformList(opts PlatformListOptions) error {
 		found = append(found, pl)
 		return filepath.SkipDir // a platform has none below it (Build checks)
 	})
+	return found, err
+}
+
+// PlatformList prints the platforms in opts.Dir and below, one per line: name, version and
+// directory (relative to opts.Dir), sorted by directory. Hidden directories, apps/ and build/
+// are skipped. It fails for an invalid platform: a name that is no registry path component, a
+// name two platforms share, or a directory structure Find refuses.
+func PlatformList(opts PlatformListOptions) error {
+	found, err := findPlatforms(opts.Dir)
+	if err != nil {
+		return err
+	}
+	root, err := filepath.Abs(cmp.Or(opts.Dir, "."))
 	if err != nil {
 		return err
 	}

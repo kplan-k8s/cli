@@ -34,6 +34,7 @@ kplan versions update [COMPONENT...] [-C DIR]... [--oci BASE] [--offline] [--rev
 kplan push DIR REPOSITORY [-v] [-d]
 kplan platform build DIR OUT
 kplan platform list [DIR]
+kplan platform affected [FILE...] [-C DIR]
 kplan cache clean [--days N | --all] [--dry-run]
 kplan --version
 ```
@@ -216,6 +217,10 @@ lab/settings.k      replaces the base's settings.k
   at the platform's version and the layers' files. Any kplan renders a published one.
 - **`kplan platform list [DIR]`** prints the platforms below DIR, `name version directory`, and
   fails for an invalid or duplicate name.
+- **`kplan platform affected [FILE...]`** prints the platforms a change of the files changes (a
+  layer's `kplan.yaml`, or a file their build takes; files from standard input if none are given),
+  e.g. `git diff --name-only main... | kplan platform affected`: which platforms a pull request
+  must check, and give a new version.
 - **Path sources** (`run`, `describe`, test instances, `--platform`, `KPLAN_LOCAL`) naming a
   platform with bases are merged the same way into the workspace; the bases must be in the
   repository. `KPLAN_LOCAL=auto:` finds a platform by its name (`…/platforms/<name>`) and by its
