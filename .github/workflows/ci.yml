@@ -14,10 +14,7 @@ permissions:
 
 jobs:
   test:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-go@v7.0.0
@@ -53,8 +50,9 @@ jobs:
           # the latest Go release, with the standard library's security fixes, as the cmp image
           # builds kplan; go.mod states the minimum
           go-version: stable
-      - name: Build release files (all targets, completions, SHA256SUMS)
-        run: make release
+      # Linux amd64 only: the other builds took too long
+      - name: Build release files (Linux amd64, completions, SHA256SUMS)
+        run: make release TARGETS=linux/amd64
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: kplan-${{ github.sha }}

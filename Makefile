@@ -10,7 +10,7 @@ KPLAN_SETTINGS ?= $(firstword $(wildcard ../kplan-settings.mk ../../kplan-settin
 CONSTANTS := github.com/kplan-k8s/cli/internal/constants
 SOURCE_LDFLAGS := $(if $(KPLAN_GIT),-X $(CONSTANTS).DefaultSchemaGit=$(KPLAN_GIT)/schema) \
 	$(if $(KPLAN_KCL_OCI),-X $(CONSTANTS).DefaultKCLOCI=$(KPLAN_KCL_OCI))
-TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
+TARGETS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.8.2
@@ -60,7 +60,7 @@ completions: build
 	bin/kplan completion fish >dist/completions/kplan.fish
 	bin/kplan completion powershell >dist/completions/kplan.ps1
 
-# Static binaries for every target, shell completions and SHA256SUMS in dist/.
+# Static binaries for every target (TARGETS="os/arch ..." for fewer), shell completions and SHA256SUMS in dist/.
 release: clean completions
 	@for t in $(TARGETS); do \
 		os=$${t%/*}; arch=$${t#*/}; ext=; [ $$os = windows ] && ext=.exe; \

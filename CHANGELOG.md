@@ -4,6 +4,10 @@ Decisions about kplan-cli, with their reasons; newest first. Versions are the re
 
 ## 2026-12-16
 
+- CI tests on Linux only and releases carry the Linux amd64 binary only: the macOS runner, and
+  the arm, macOS and Windows builds, made CI take too long, and no binary but Linux amd64 is
+  tested. `make release` still builds every target; `TARGETS` narrows it, as CI does.
+
 - `kplan versions list DIR|URL` prints the versions published of a package or platform directory
   (below `--oci`/`CUSTOM_OCI`, as `packages/<category>/<name>` and `platforms/<name>`) or of an OCI
   repository. One artifact per call: registries list a repository's tags, but most have no

@@ -420,8 +420,7 @@ Shell completions are in the release (`completions/`) or generated with
 
 | Platform | Status |
 |---|---|
-| macOS amd64, arm64 | built, untested |
-| Linux arm64, Windows amd64, arm64 | built (cross-compiled), untested |
+| macOS amd64, arm64, Linux arm64, Windows amd64, arm64 | not in the releases; `make release` builds them (cross-compiled), untested |
 
 ## Configuration reference
 
@@ -631,7 +630,7 @@ has the image and the installation.
 ```sh
 make all          # gofmt check, go vet, unit tests, build bin/kplan (with the wrapper's default sources, if any)
 make check        # everything CI runs: all, race detector, staticcheck, govulncheck
-make release      # dist/: binaries for all targets, shell completions, SHA256SUMS
+make release      # dist/: binaries for all targets (TARGETS="linux/amd64 ..." for fewer), shell completions, SHA256SUMS
 make fmt          # format the code
 ```
 
