@@ -4,7 +4,7 @@ Decisions about kplan-cli, with their reasons; newest first. Versions are the re
 
 ## 2026-12-20
 
-- kcl runs with a package cache of its own (`KCL_PKG_PATH`, a temporary directory per run):
+- 0.13.1: kcl runs with a package cache of its own (`KCL_PKG_PATH`, a temporary directory per run):
   with a shared one, concurrent renders (an Argo CD refresh of many applications) waited for its
   lock, and kcl printed "waiting for package-cache lock..." to stdout, before the manifests, which
   Argo CD then failed to parse. kplan gives kcl every module as a path dependency, so kcl needs
