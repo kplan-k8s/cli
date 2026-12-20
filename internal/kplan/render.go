@@ -165,36 +165,45 @@ func fetchLocked(ctx context.Context, m *modules, lockedSpec *lock.Lock, lockPat
 // cachedWorkspace returns the cached workspace of a lock without modules from the spec's
 // repository (keyed by lock.Lock.Hash, without the package) and the root of the lock's
 // package in it, setting up what is missing: the workspace from staging (the modules a
-// resolve fetched; nil to fetch them), the package from staging or downloaded.
+// resolve fetched; nil to fetch them), the package from staging or downloaded. A new
+// workspace is completed in its staging directory and then installed with one rename, so
+// that concurrent runs (an Argo CD refresh of many applications on an empty cache) never use
+// it half-filled.
 func cachedWorkspace(ctx context.Context, m *modules, l *lock.Lock, lockPath string, staging *workspace.Workspace, toolVersion string, stderr io.Writer) (wsDir, pkgRoot string, err error) {
-	var ws *workspace.Workspace
-	if staging != nil {
-		ws, err = staging.Install(l.Hash)
-	} else {
-		ws, err = workspace.New(l.Hash, m.log)
-	}
-	if err != nil {
-		return "", "", fmt.Errorf("unable to create workspace: %w", err)
-	}
-	defer ws.Close()
-	if !ws.Cached {
+	ws := workspace.Lookup(l.Hash, m.log)
+	if ws == nil {
 		if staging == nil {
-			if err := fetchLocked(ctx, newModules(ws.Dir, "", m.repo, m.log, stderr), l, lockPath); err != nil {
+			if staging, err = workspace.NewStaging(m.log); err != nil {
+				return "", "", fmt.Errorf("unable to create workspace: %w", err)
+			}
+			defer staging.Close()
+			if err := fetchLocked(ctx, newModules(staging.Dir, "", m.repo, m.log, stderr), l, lockPath); err != nil {
 				return "", "", fmt.Errorf("lock file: unable to fetch: %s", err)
 			}
 		}
-		if pkgRoot, err = cachePackage(ws.Dir, l); err != nil {
+		if _, err := cachePackage(staging.Dir, l); err != nil {
 			return "", "", err
 		}
-		if err := writeWorkspaceFiles(ws.Dir, l, toolVersion, stderr); err != nil {
+		if err := writeWorkspaceFiles(staging.Dir, l, toolVersion, stderr); err != nil {
 			return "", "", err
 		}
-		return ws.Dir, pkgRoot, nil
-	}
-	if staging != nil && exists(filepath.Join(staging.Dir, spec.ModulePackages)) {
-		pkgRoot, err = cachePackageFrom(staging.Dir, ws.Dir, l)
-	} else {
+		if ws, err = staging.Install(l.Hash); err != nil {
+			return "", "", fmt.Errorf("unable to create workspace: %w", err)
+		}
+		defer ws.Close()
+		if !ws.Cached {
+			e, _ := l.Get(spec.ModulePackages)
+			return ws.Dir, packageRootDir(ws.Dir, e), nil
+		}
+		// another run installed it in the meantime: ours is discarded, the package taken from there
 		pkgRoot, err = ensurePackage(ctx, m, ws.Dir, l, lockPath)
+	} else {
+		defer ws.Close()
+		if staging != nil && exists(filepath.Join(staging.Dir, spec.ModulePackages)) {
+			pkgRoot, err = cachePackageFrom(staging.Dir, ws.Dir, l)
+		} else {
+			pkgRoot, err = ensurePackage(ctx, m, ws.Dir, l, lockPath)
+		}
 	}
 	if err != nil {
 		return "", "", fmt.Errorf("lock file: unable to fetch: %s", err)

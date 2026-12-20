@@ -3,6 +3,7 @@ package kplan
 import (
 	"bytes"
 	"context"
+	"io"
 	// "fmt"
 	"os"
 	"os/exec"
@@ -110,6 +111,46 @@ func TestRenderApp(t *testing.T) {
 		t.Errorf("tampered lock: error = %v", err)
 	}
 	assertWorkspaceCached(t)
+}
+
+// Concurrent renders on an empty cache (an Argo CD refresh of many applications) each get the
+// cached workspace complete, never half-filled by another run that is still fetching.
+func TestCachedWorkspaceConcurrent(t *testing.T) {
+	spec, _ := setup(t, "0.0.15")
+	lockPath := filepath.Join(filepath.Dir(spec), "kplan.lock.yaml")
+	if err := Resolve(context.Background(), ResolveOptions{Spec: spec, Lock: lockPath, Log: diag.New(&bytes.Buffer{}, false, false)}); err != nil {
+		t.Fatal(err)
+	}
+	l, err := lock.Load(lockPath, diag.New(io.Discard, false, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KPLAN_CACHEDIR", t.TempDir())
+	const runs = 8
+	errs := make(chan error, runs)
+	for range runs {
+		go func() {
+			m := newModules("", spec, filepath.Dir(spec), diag.New(io.Discard, false, false), io.Discard)
+			wsDir, pkgRoot, err := cachedWorkspace(context.Background(), m, l, lockPath, nil, "v0.0.0-test", io.Discard)
+			if err == nil {
+				for _, f := range []string{filepath.Join(wsDir, "engine", "kcl.mod"), filepath.Join(wsDir, "schema", "schema.k"), filepath.Join(wsDir, "crs", "kcl.mod"), pkgRoot} {
+					if _, statErr := os.Stat(f); statErr != nil {
+						err = statErr
+						break
+					}
+				}
+			}
+			errs <- err
+		}()
+	}
+	for range runs {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(os.Getenv("KPLAN_CACHEDIR"), ".staging-*")); len(left) > 0 {
+		t.Errorf("staging directories left: %v", left)
+	}
 }
 
 // workspaceOf returns the workspace an application's kcl.mod points to.

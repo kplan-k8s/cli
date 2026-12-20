@@ -4,6 +4,12 @@ Decisions about kplan-cli, with their reasons; newest first. Versions are the re
 
 ## 2026-12-20
 
+- 0.13.2: a new entry of the cache of locked modules is completed in a staging directory and
+  installed with one rename, as the other cache entries already were: it was created in place
+  and filled afterwards, so that concurrent renders on an empty cache (an Argo CD refresh after
+  the plugin's sidecar restarted) used it half-filled ("file not found: …/platform/kplan.yaml"),
+  and an entry whose filling failed stayed broken.
+
 - 0.13.1: kcl runs with a package cache of its own (`KCL_PKG_PATH`, a temporary directory per run):
   with a shared one, concurrent renders (an Argo CD refresh of many applications) waited for its
   lock, and kcl printed "waiting for package-cache lock..." to stdout, before the manifests, which

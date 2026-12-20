@@ -15,7 +15,6 @@ import (
 	"github.com/kplan-k8s/cli/internal/kclmod"
 	"github.com/kplan-k8s/cli/internal/lock"
 	"github.com/kplan-k8s/cli/internal/spec"
-	"github.com/kplan-k8s/cli/internal/workspace"
 )
 
 // PrepareOptions are the inputs of Prepare.
@@ -64,24 +63,12 @@ func Prepare(ctx context.Context, opts PrepareOptions) error {
 		defer pinned.Close()
 		return prepareCheckout(l, opts, func(e lock.Entry) string { return m.moduleDir(l, e, pinned.Dir) })
 	}
-	ws, err := workspace.New(l.Hash, opts.Log)
+	m := newModules("", opts.Spec, repository(filepath.Dir(opts.Spec)), opts.Log, opts.Stderr)
+	wsDir, _, err := cachedWorkspace(ctx, m, l, opts.Lock, nil, opts.Version, opts.Stderr)
 	if err != nil {
-		return fmt.Errorf("prepare: unable to create workspace: %w", err)
+		return fmt.Errorf("prepare: %w", err)
 	}
-	defer ws.Close()
-	if !ws.Cached {
-		m := newModules(ws.Dir, opts.Spec, repository(filepath.Dir(opts.Spec)), opts.Log, opts.Stderr)
-		if err := fetchLocked(ctx, m, l, opts.Lock); err != nil {
-			return err
-		}
-		if _, err := cachePackage(ws.Dir, l); err != nil {
-			return err
-		}
-		if err := writeWorkspaceFiles(ws.Dir, l, opts.Version, opts.Stderr); err != nil {
-			return err
-		}
-	}
-	return prepareCheckout(l, opts, inWorkspace(ws.Dir))
+	return prepareCheckout(l, opts, inWorkspace(wsDir))
 }
 
 // inWorkspace locates the modules of a lock in the workspace root.
