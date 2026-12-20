@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -21,6 +22,9 @@ type Runner struct {
 	Log *diag.Logger
 	// Debug receives the commands' stdout and stderr when debug output is enabled.
 	Debug io.Writer
+	// Env holds environment variables ("NAME=value") set for the commands in addition to, or
+	// instead of, the inherited ones.
+	Env []string
 }
 
 // waitDelay bounds how long Run waits for a killed command's output to close.
@@ -54,6 +58,9 @@ func (r *Runner) run(ctx context.Context, dir string, passStdout, passStderr io.
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
+	if len(r.Env) > 0 {
+		cmd.Env = append(os.Environ(), r.Env...)
+	}
 	// When ctx is cancelled the command is killed, but programs it started (git's
 	// remote helpers, ssh) may keep its output pipes open; stop waiting for them.
 	cmd.WaitDelay = waitDelay

@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kplan-k8s/cli/internal/runner"
 	"github.com/kplan-k8s/cli/internal/spec"
 	"github.com/kplan-k8s/cli/internal/workspace"
 )
@@ -70,7 +69,11 @@ func PackageTest(ctx context.Context, opts RunOptions) error {
 	if err := os.Symlink(dir, filepath.Join(root, name)); err != nil {
 		return fmt.Errorf("package %s: %w", dir, err)
 	}
-	r := &runner.Runner{Log: opts.Log, Debug: opts.Stderr}
+	r, done, err := kclRunner(opts.Log, opts.Stderr)
+	if err != nil {
+		return err
+	}
+	defer done()
 	if err := r.RunPassOutput(ctx, root, opts.Stdout, opts.Stderr, "kcl", "test", "./"+name+"/..."); err != nil {
 		return fmt.Errorf("package %s: tests failed: %w", name, err)
 	}

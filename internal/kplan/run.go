@@ -17,7 +17,6 @@ import (
 	"github.com/kplan-k8s/cli/internal/fsutil"
 	"github.com/kplan-k8s/cli/internal/layers"
 	"github.com/kplan-k8s/cli/internal/lock"
-	"github.com/kplan-k8s/cli/internal/runner"
 	"github.com/kplan-k8s/cli/internal/spec"
 	"github.com/kplan-k8s/cli/internal/workspace"
 )
@@ -82,7 +81,11 @@ func Run(ctx context.Context, opts RunOptions) error {
 		return err
 	}
 
-	r := &runner.Runner{Log: opts.Log, Debug: opts.Stderr}
+	r, done, err := kclRunner(opts.Log, opts.Stderr)
+	if err != nil {
+		return err
+	}
+	defer done()
 	tail := &tailWriter{max: 64 << 10}
 	out, err := r.RunPassStderr(ctx, "", io.MultiWriter(opts.Stderr, tail), "kcl", "run", path)
 	if err != nil {

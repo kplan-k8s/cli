@@ -27,6 +27,18 @@ func TestRun(t *testing.T) {
 	}
 }
 
+// Env adds to the inherited environment, and overrides a variable set there.
+func TestRunEnv(t *testing.T) {
+	requireSh(t)
+	t.Setenv("KPLAN_TEST_INHERITED", "kept")
+	t.Setenv("KCL_PKG_PATH", "/shared")
+	r := &Runner{Log: diag.New(io.Discard, false, false), Env: []string{"KCL_PKG_PATH=/private"}}
+	out, err := r.Run(context.Background(), "", "sh", "-c", "echo $KPLAN_TEST_INHERITED $KCL_PKG_PATH")
+	if err != nil || out != "kept /private" {
+		t.Errorf("Run = %q, %v; want \"kept /private\"", out, err)
+	}
+}
+
 func TestRunErrors(t *testing.T) {
 	requireSh(t)
 	r := &Runner{Log: diag.New(io.Discard, false, false)}

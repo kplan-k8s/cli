@@ -137,7 +137,12 @@ func Render(ctx context.Context, opts RenderOptions) error {
 	target := filepath.Join(opts.Top, opts.App)
 	// kcl's stderr is passed through and its end kept, to explain known errors.
 	tail := &tailWriter{max: 64 << 10}
-	out, err := m.fetcher.Runner.RunPassStderr(ctx, "", io.MultiWriter(opts.Stderr, tail), "kcl", "run", target)
+	kcl, done, err := kclRunner(m.fetcher.Runner.Log, m.fetcher.Runner.Debug)
+	if err != nil {
+		return err
+	}
+	defer done()
+	out, err := kcl.RunPassStderr(ctx, "", io.MultiWriter(opts.Stderr, tail), "kcl", "run", target)
 	if err != nil {
 		if hint := kclHint(tail.String()); hint != "" {
 			return fmt.Errorf("%w%s", err, hint)

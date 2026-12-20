@@ -2,6 +2,14 @@
 
 Decisions about kplan-cli, with their reasons; newest first. Versions are the release tags.
 
+## 2026-12-20
+
+- kcl runs with a package cache of its own (`KCL_PKG_PATH`, a temporary directory per run):
+  with a shared one, concurrent renders (an Argo CD refresh of many applications) waited for its
+  lock, and kcl printed "waiting for package-cache lock..." to stdout, before the manifests, which
+  Argo CD then failed to parse. kplan gives kcl every module as a path dependency, so kcl needs
+  nothing from a shared cache.
+
 ## 2026-12-16
 
 - CI tests on Linux only and releases carry the Linux amd64 binary only: the macOS runner, and

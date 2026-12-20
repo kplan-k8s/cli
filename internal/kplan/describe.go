@@ -17,7 +17,6 @@ import (
 	"github.com/kplan-k8s/cli/internal/diag"
 	"github.com/kplan-k8s/cli/internal/fsutil"
 	"github.com/kplan-k8s/cli/internal/lock"
-	"github.com/kplan-k8s/cli/internal/runner"
 	"github.com/kplan-k8s/cli/internal/spec"
 	"github.com/kplan-k8s/cli/internal/workspace"
 )
@@ -306,7 +305,11 @@ func evalMetadata(ctx context.Context, set *runSetup, name string, opts Describe
 	if err := os.WriteFile(filepath.Join(tmp, "main.k"), []byte(main), 0o644); err != nil {
 		return nil, err
 	}
-	r := &runner.Runner{Log: opts.Log, Debug: opts.Stderr}
+	r, done, err := kclRunner(opts.Log, opts.Stderr)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	out, err := r.Run(ctx, tmp, "kcl", "run", filepath.Join(tmp, "main.k"), "--format", "json")
 	if err != nil {
 		return nil, fmt.Errorf("package %s: evaluating its metadata: %w", name, err)
