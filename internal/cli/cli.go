@@ -349,15 +349,18 @@ func describeCommand(stdout, stderr io.Writer, version string, h handlers) *cobr
 	opts.Packages = os.Getenv(kplan.LocalPackagesEnv)
 	opts.CustomOCI = os.Getenv("CUSTOM_OCI")
 	cmd := &cobra.Command{
-		Use:   "describe PATH|URL:VERSION",
+		Use:   "describe PATH|PACKAGE_DIR|URL:VERSION",
 		Short: "Describe a package: what an instance of it needs and can configure",
-		Long: "Describe the package of the application PATH (its directory, or its main.k), or the package\n" +
-			"URL:VERSION (an OCI repository) for the platform of the application spec in the current\n" +
-			"directory or above (or of --platform): its version and source, the metadata it declares at\n" +
-			"the top of its module (owner, contact, description, storage requirements to bind, custom\n" +
-			"resource handlers, each with whether the platform provides it) and its configuration\n" +
-			"schemas with their comments. The modules are fetched as by 'run'; nothing is written into\n" +
-			"the checkout. --package, --packages, --platform and $" + kplan.LocalEnv + " replace modules as for 'run'.",
+		Long: "Describe the package of the application PATH (its directory, or its main.k), a package\n" +
+			"directory (or its kplan.yaml), or the package URL:VERSION (an OCI repository) for the platform\n" +
+			"of the application spec in the current directory or above (or of --platform): its version and\n" +
+			"source, the metadata it declares at the top of its module (owner, contact, description,\n" +
+			"storage requirements to bind, custom resource handlers, each with whether the platform\n" +
+			"provides it) and its configuration schemas with their comments. The modules are fetched as\n" +
+			"by 'run'; nothing is written into the checkout. --package, --packages, --platform and $" + kplan.LocalEnv + " replace modules as for 'run'.\n" +
+			"A package directory needs no platform: without one, its metadata is evaluated with the newest\n" +
+			"schema compatible with the version it is written for and a stand-in engine, and the toolchain\n" +
+			"and whether the platform provides its handlers are left out.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch output {

@@ -26,7 +26,7 @@ It provides three commands:
 kplan resolve SPEC|DIR [--lock FILE] [--crs DIR] [--platform DIR] [--no-prepare] [--oci BASE] [--show] [-q] [-v] [-d]
 kplan render TOP APP [--spec kplan.yaml] [--lock FILE] [-v] [-d]
 kplan run PATH [--spec kplan.yaml] [--lock FILE] [--packages LIB] [--package DIR] [--platform DIR] [--oci BASE] [--refresh] [-v] [-d]
-kplan describe PATH|URL:VERSION [--spec kplan.yaml] [--lock FILE] [--packages LIB] [--package DIR] [--platform DIR] [--oci BASE] [--refresh] [-o text|yaml] [-v] [-d]
+kplan describe PATH|PACKAGE_DIR|URL:VERSION [--spec kplan.yaml] [--lock FILE] [--packages LIB] [--package DIR] [--platform DIR] [--oci BASE] [--refresh] [-o text|yaml] [-v] [-d]
 kplan package-test PATH [--spec kplan.yaml] [--lock FILE] [--packages LIB] [--package DIR] [--platform DIR] [--oci BASE] [--refresh] [-v] [-d]
 kplan prepare SPEC [--lock FILE] [--crs DIR] [--platform DIR] [--check] [-v] [-d]
 kplan versions check [COMPONENT...] [-C DIR]... [--oci BASE] [--offline] [--rev] [--provenance] [-v] [-d]
@@ -236,13 +236,21 @@ before writing its `main.k`:
 
 ```sh
 kplan describe apps/broker                                      # the package of an application
+kplan describe data-services/messaging/mosquitto                # a package directory, with or without a platform
 kplan describe <registry>/packages/messaging/mosquitto:2.0.22   # a package, for the platform here
 ```
 
 The modules are fetched as by `run` (the lock if current, `--package`, `--packages` and
 `--platform` replace them); nothing is written into the checkout. A package reference
 `URL:VERSION` (an OCI repository) is described with the platform of the application spec in the
-current directory or above, or with `--platform DIR`. The output (`-o yaml`: as YAML):
+current directory or above, or with `--platform DIR`. So is a package directory (or its
+`kplan.yaml`), but it needs no platform: without one, its metadata is evaluated with the newest
+schema release compatible with the version the package is written for (from `KPLAN_SCHEMA_OCI`)
+and a stand-in engine, which only declares the names packages use. The toolchain and whether the
+platform provides the handlers are then left out. A package that imports `crs` (custom resource
+handlers) needs a platform for its metadata; without one, or without registry access, the
+description is limited to what needs no evaluation, with a note. The output (`-o yaml`: as
+YAML):
 
 - the package: name, category, version, source, digest, schema version;
 - what the package declares at the top level of its module, `metadata = schema.Metadata {...}`:

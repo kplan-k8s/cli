@@ -54,6 +54,9 @@ type Description struct {
 	Persistence   map[string]map[string]any `yaml:"persistence,omitempty"`
 	Configuration string                    `yaml:"configuration,omitempty"`
 	Notes         []string                  `yaml:"notes,omitempty"`
+	// WithoutPlatform: described without a platform, so whether it provides the handlers is
+	// not known.
+	WithoutPlatform bool `yaml:"withoutPlatform,omitempty"`
 }
 
 // DescribedPackage identifies the described package.
@@ -91,8 +94,21 @@ func Describe(ctx context.Context, opts DescribeOptions) error {
 	run := RunOptions{Spec: opts.Spec, Lock: opts.Lock, Packages: opts.Packages, Package: opts.Package,
 		Platform: opts.Platform, Local: opts.Local, ColorNotes: opts.ColorNotes, CustomOCI: opts.CustomOCI, Refresh: opts.Refresh,
 		Log: opts.Log, Stderr: opts.Stderr, Stdout: opts.Stdout, Version: opts.Version}
-	app, specfile, top, state, err := describeTarget(opts, &run)
-	if err != nil {
+	var app *spec.KPlan
+	var specfile, top, state string
+	var err error
+	if dir, ok := packageDirTarget(opts.Target); ok {
+		if app, specfile, top, state, err = describePackageDirTarget(opts, &run, dir); err != nil {
+			return err
+		}
+		if app == nil {
+			d, err := describeWithoutPlatform(ctx, dir, opts)
+			if err != nil {
+				return err
+			}
+			return printDescription(d, opts)
+		}
+	} else if app, specfile, top, state, err = describeTarget(opts, &run); err != nil {
 		return err
 	}
 	set, cleanup, err := setupRun(ctx, app, specfile, top, state, run)
@@ -104,6 +120,11 @@ func Describe(ctx context.Context, opts DescribeOptions) error {
 	if err != nil {
 		return err
 	}
+	return printDescription(d, opts)
+}
+
+// printDescription prints d as text or, with opts.YAML, as YAML.
+func printDescription(d *Description, opts DescribeOptions) error {
 	if opts.YAML {
 		data, err := yaml.Marshal(d)
 		if err != nil {
@@ -230,6 +251,13 @@ func describePackage(ctx context.Context, set *runSetup, opts DescribeOptions) (
 			platform[h.Name] = string(h.Source.Version)
 		}
 	}
+	applyMetadata(d, meta, platform)
+	return d, nil
+}
+
+// applyMetadata takes the package's evaluated metadata into d: handlers (with the versions
+// the platform has, by name), storage requirements, images, and the remaining fields.
+func applyMetadata(d *Description, meta map[string]any, platform map[string]string) {
 	if handlers, ok := meta["customResourceHandlers"].(map[string]any); ok {
 		for name, v := range handlers {
 			hs, _ := v.(map[string]any)
@@ -267,7 +295,6 @@ func describePackage(ctx context.Context, set *runSetup, opts DescribeOptions) (
 	delete(meta, "persistence")
 	delete(meta, "config")
 	d.Metadata = meta
-	return d, nil
 }
 
 // tagVersion matches the version in an image tag: its number, after an optional prefix of
@@ -475,7 +502,9 @@ func writeDescription(w io.Writer, d *Description, colors bool) error {
 		heading("Custom resource handlers")
 		for _, h := range d.Handlers {
 			state := paint(diag.Yellow, "not on the platform: ask your platform operator")
-			if h.Platform != "" {
+			if d.WithoutPlatform {
+				state = "the platform decides (described without one)"
+			} else if h.Platform != "" {
 				state = paint(diag.Green, "on the platform: "+h.Platform)
 			}
 			url := ""

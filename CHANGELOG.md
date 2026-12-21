@@ -2,6 +2,17 @@
 
 Decisions about kplan-cli, with their reasons; newest first. Versions are the release tags.
 
+## 2026-12-21
+
+- `kplan describe PACKAGE_DIR` describes a package directory: with the platform of `--platform`
+  or of the application spec here or above, or without a platform. A package's storage
+  requirements, images and handlers are its own, but they are KCL code, evaluated by kcl, which
+  needs the modules the package imports: without a platform, the newest schema compatible with the
+  version the package is written for (as a toolchain would choose it) and a stand-in engine with
+  the names packages use, never called. `crs` cannot be stood in (its content is the platform's
+  handlers): such packages, and evaluation failures (no registry), get what needs no evaluation
+  and a note.
+
 ## 2026-12-20
 
 - 0.13.2: a new entry of the cache of locked modules is completed in a staging directory and
