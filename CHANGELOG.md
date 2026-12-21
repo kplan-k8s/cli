@@ -4,7 +4,7 @@ Decisions about kplan-cli, with their reasons; newest first. Versions are the re
 
 ## 2026-12-21
 
-- `kplan describe PACKAGE_DIR` describes a package directory: with the platform of `--platform`
+- 0.13.3: `kplan describe PACKAGE_DIR` describes a package directory: with the platform of `--platform`
   or of the application spec here or above, or without a platform. A package's storage
   requirements, images and handlers are its own, but they are KCL code, evaluated by kcl, which
   needs the modules the package imports: without a platform, the newest schema compatible with the
